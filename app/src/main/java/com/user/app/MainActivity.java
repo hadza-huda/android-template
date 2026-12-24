@@ -8,7 +8,6 @@ import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.content.Intent;
 import android.net.Uri;
-import android.view.KeyEvent;
 
 import androidx.appcompat.app.AppCompatActivity;
 
@@ -17,47 +16,37 @@ public class MainActivity extends AppCompatActivity {
     private WebView webView;
 
     private static final String HOME_URL =
-        "https://hadza-huda.github.io/darussalam-music/";
+            "https://hadza-huda.github.io/darussalam-music/";
 
     @Override
-protected void onCreate(Bundle savedInstanceState) {
-    super.onCreate(savedInstanceState);
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        setContentView(R.layout.activity_main);
 
-    setContentView(R.layout.activity_main);
+        webView = findViewById(R.id.webview);
 
-    webView = findViewById(R.id.webview);
+        webView.getSettings().setJavaScriptEnabled(true);
+        webView.getSettings().setDomStorageEnabled(true);
+        webView.getSettings().setMediaPlaybackRequiresUserGesture(false);
 
-    webView.getSettings().setJavaScriptEnabled(true);
-    webView.getSettings().setDomStorageEnabled(true);
-    webView.getSettings().setMediaPlaybackRequiresUserGesture(false);
+        webView.setWebChromeClient(new WebChromeClient());
 
-    webView.setWebViewClient(new WebViewClient());
-    webView.setWebChromeClient(new WebChromeClient());
+        webView.setWebViewClient(new WebViewClient() {
 
-    if (savedInstanceState == null) {
-        webView.loadUrl(HOME_URL);
-    } else {
-        webView.restoreState(savedInstanceState);
-    }
-}
             @Override
             public boolean shouldOverrideUrlLoading(
-                WebView view,
-                WebResourceRequest request
-            ) {
+                    WebView view,
+                    WebResourceRequest request) {
                 return handleUrl(request.getUrl());
             }
 
             @Override
             public boolean shouldOverrideUrlLoading(
-                WebView view,
-                String url
-            ) {
+                    WebView view,
+                    String url) {
                 return handleUrl(Uri.parse(url));
             }
         });
-
-        webView.setWebChromeClient(new WebChromeClient());
 
         if (savedInstanceState == null) {
             webView.loadUrl(HOME_URL);
@@ -74,10 +63,7 @@ protected void onCreate(Bundle savedInstanceState) {
         }
 
         try {
-            Intent intent = new Intent(
-                Intent.ACTION_VIEW,
-                uri
-            );
+            Intent intent = new Intent(Intent.ACTION_VIEW, uri);
             startActivity(intent);
         } catch (Exception e) {
             e.printStackTrace();
@@ -97,7 +83,9 @@ protected void onCreate(Bundle savedInstanceState) {
 
     @Override
     protected void onSaveInstanceState(Bundle outState) {
-        webView.saveState(outState);
+        if (webView != null) {
+            webView.saveState(outState);
+        }
         super.onSaveInstanceState(outState);
     }
 
