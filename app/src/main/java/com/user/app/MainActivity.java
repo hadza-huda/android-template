@@ -20,20 +20,26 @@ public class MainActivity extends AppCompatActivity {
         "https://hadza-huda.github.io/darussalam-music/";
 
     @Override
-    protected void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
+protected void onCreate(Bundle savedInstanceState) {
+    super.onCreate(savedInstanceState);
 
-        webView = new WebView(this);
-        setContentView(webView);
+    setContentView(R.layout.activity_main);
 
-        webView.getSettings().setJavaScriptEnabled(true);
-        webView.getSettings().setDomStorageEnabled(true);
-        webView.getSettings().setDatabaseEnabled(true);
-        webView.getSettings().setAllowFileAccess(false);
-        webView.getSettings().setMediaPlaybackRequiresUserGesture(false);
+    webView = findViewById(R.id.webview);
 
-        webView.setWebViewClient(new WebViewClient() {
+    webView.getSettings().setJavaScriptEnabled(true);
+    webView.getSettings().setDomStorageEnabled(true);
+    webView.getSettings().setMediaPlaybackRequiresUserGesture(false);
 
+    webView.setWebViewClient(new WebViewClient());
+    webView.setWebChromeClient(new WebChromeClient());
+
+    if (savedInstanceState == null) {
+        webView.loadUrl(HOME_URL);
+    } else {
+        webView.restoreState(savedInstanceState);
+    }
+}
             @Override
             public boolean shouldOverrideUrlLoading(
                 WebView view,
