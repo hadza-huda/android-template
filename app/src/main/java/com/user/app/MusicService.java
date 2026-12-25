@@ -4,6 +4,7 @@ import android.content.Intent;
 import android.net.Uri;
 
 import androidx.annotation.Nullable;
+import androidx.media3.common.AudioAttributes;
 import androidx.media3.common.MediaItem;
 import androidx.media3.common.MediaMetadata;
 import androidx.media3.common.Player;
@@ -28,6 +29,16 @@ public class MusicService extends MediaSessionService {
 
         player = new ExoPlayer.Builder(this).build();
 
+        // Pengaturan audio dan fokus suara Android
+        player.setAudioAttributes(
+                AudioAttributes.DEFAULT,
+                true
+        );
+
+        // Menghentikan atau menjeda audio ketika headphone dilepas
+        player.setHandleAudioBecomingNoisy(true);
+
+        // Membuat Media Session untuk notifikasi dan lock screen
         mediaSession = new MediaSession.Builder(this, player)
                 .build();
     }
@@ -88,6 +99,7 @@ public class MusicService extends MediaSessionService {
             }
 
             else if ("NEXT".equals(action)) {
+
                 if (player.hasNextMediaItem()) {
                     player.seekToNextMediaItem();
                     player.play();
@@ -107,22 +119,30 @@ public class MusicService extends MediaSessionService {
 
             // REPEAT OFF
             else if ("REPEAT_OFF".equals(action)) {
-                player.setRepeatMode(Player.REPEAT_MODE_OFF);
+                player.setRepeatMode(
+                        Player.REPEAT_MODE_OFF
+                );
             }
 
             // REPEAT ONE
             else if ("REPEAT_ONE".equals(action)) {
-                player.setRepeatMode(Player.REPEAT_MODE_ONE);
+                player.setRepeatMode(
+                        Player.REPEAT_MODE_ONE
+                );
             }
 
             // REPEAT ALL
             else if ("REPEAT_ALL".equals(action)) {
-                player.setRepeatMode(Player.REPEAT_MODE_ALL);
+                player.setRepeatMode(
+                        Player.REPEAT_MODE_ALL
+                );
             }
         }
 
         return super.onStartCommand(intent, flags, startId);
     }
+
+    // MEMUTAR SATU LAGU
 
     private void playTrack(
             String uri,
@@ -132,10 +152,12 @@ public class MusicService extends MediaSessionService {
         MediaMetadata metadata =
                 new MediaMetadata.Builder()
                         .setTitle(
-                                title == null ? "AIRA MP3" : title
+                                title == null || title.isEmpty()
+                                        ? "AIRA MP3" : title
                         )
                         .setArtist(
-                                artist == null ? "Unknown Artist" : artist
+                                artist == null || artist.isEmpty()
+                                        ? "Unknown Artist" : artist
                         )
                         .build();
 
@@ -150,6 +172,8 @@ public class MusicService extends MediaSessionService {
         player.play();
     }
 
+    // MEMUTAR DAFTAR LAGU
+
     private void playQueue(
             String queueJson,
             int startIndex) {
@@ -157,6 +181,7 @@ public class MusicService extends MediaSessionService {
         try {
 
             JSONArray array = new JSONArray(queueJson);
+
             List<MediaItem> items = new ArrayList<>();
 
             for (int i = 0; i < array.length(); i++) {
@@ -203,6 +228,8 @@ public class MusicService extends MediaSessionService {
             e.printStackTrace();
         }
     }
+
+    // MENUTUP SERVICE
 
     @Override
     public void onDestroy() {
