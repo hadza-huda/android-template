@@ -133,7 +133,7 @@ public class MusicService extends Service {
         );
 
         return new NotificationCompat.Builder(this, CHANNEL_ID)
-                .setSmallIcon(android.R.drawable.ic_media_play)
+                .setSmallIcon(R.drawable.aira)
                 .setContentTitle(currentTitle)
                 .setContentText(currentArtist + " • Repeat: " + repeatMode)
                 .setContentIntent(contentIntent)
