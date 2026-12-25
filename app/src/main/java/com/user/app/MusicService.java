@@ -8,10 +8,13 @@ import android.app.Service;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Build;
+import android.os.Handler;
 import android.os.IBinder;
+import android.os.Looper;
 
 import androidx.annotation.Nullable;
 import androidx.core.app.NotificationCompat;
+import androidx.media3.common.C;
 import androidx.media3.common.MediaItem;
 import androidx.media3.common.Player;
 import androidx.media3.exoplayer.ExoPlayer;
@@ -24,9 +27,24 @@ public class MusicService extends Service {
 
     private ExoPlayer player;
     private MediaSession mediaSession;
+    private final Handler progressHandler = new Handler(Looper.getMainLooper());
     private String currentTitle = "AIRA MP3 ;)";
     private String currentArtist = "Siap memutar audio";
     private String repeatMode = "off";
+
+    private final Runnable progressRunnable = new Runnable() {
+        @Override
+        public void run() {
+            if (player != null) {
+                long posMs = Math.max(0L, player.getCurrentPosition());
+                long dur = player.getDuration();
+                long durMs = (dur == C.TIME_UNSET || dur < 0) ? 0L : dur;
+                boolean isPlaying = player.isPlaying();
+                MainActivity.pushProgressFromService(posMs, durMs, isPlaying);
+            }
+            progressHandler.postDelayed(this, 500L);
+        }
+    };
 
     @Override
     public void onCreate() {
@@ -34,6 +52,7 @@ public class MusicService extends Service {
         createNotificationChannel();
         player = new ExoPlayer.Builder(this).build();
         mediaSession = new MediaSession.Builder(this, player).build();
+        progressHandler.post(progressRunnable);
     }
 
     @Override
@@ -44,6 +63,7 @@ public class MusicService extends Service {
             String artist = intent.getStringExtra("EXTRA_ARTIST");
             String repeat = intent.getStringExtra("EXTRA_REPEAT");
             String uriStr = intent.getStringExtra("EXTRA_URI");
+            long seekMs = intent.getLongExtra("EXTRA_SEEK_MS", -1L);
 
             if (title != null && !title.isEmpty()) currentTitle = title;
             if (artist != null && !artist.isEmpty()) currentArtist = artist;
@@ -65,6 +85,11 @@ public class MusicService extends Service {
                     break;
                 case "RESUME":
                     player.play();
+                    break;
+                case "SEEK_TO":
+                    if (seekMs >= 0L) {
+                        player.seekTo(seekMs);
+                    }
                     break;
                 case "STOP":
                     player.stop();
@@ -133,6 +158,7 @@ public class MusicService extends Service {
 
     @Override
     public void onDestroy() {
+        progressHandler.removeCallbacks(progressRunnable);
         if (mediaSession != null) {
             mediaSession.release();
             mediaSession = null;
