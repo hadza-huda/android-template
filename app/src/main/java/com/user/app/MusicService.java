@@ -6,11 +6,13 @@ import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Intent;
+import android.net.Uri;
 import android.os.Build;
 import android.os.IBinder;
 
 import androidx.annotation.Nullable;
 import androidx.core.app.NotificationCompat;
+import androidx.media3.common.MediaItem;
 import androidx.media3.common.Player;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.session.MediaSession;
@@ -41,6 +43,7 @@ public class MusicService extends Service {
             String title = intent.getStringExtra("EXTRA_TITLE");
             String artist = intent.getStringExtra("EXTRA_ARTIST");
             String repeat = intent.getStringExtra("EXTRA_REPEAT");
+            String uriStr = intent.getStringExtra("EXTRA_URI");
 
             if (title != null && !title.isEmpty()) currentTitle = title;
             if (artist != null && !artist.isEmpty()) currentArtist = artist;
@@ -50,6 +53,13 @@ public class MusicService extends Service {
             }
 
             switch (action) {
+                case "PLAY_URI":
+                    if (uriStr != null && !uriStr.isEmpty()) {
+                        player.setMediaItem(MediaItem.fromUri(Uri.parse(uriStr)));
+                        player.prepare();
+                        player.play();
+                    }
+                    break;
                 case "PAUSE":
                     player.pause();
                     break;
