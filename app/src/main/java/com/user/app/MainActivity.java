@@ -159,13 +159,63 @@ public class MainActivity extends AppCompatActivity {
         return true;
     }
 
-    private class AndroidAudioBridge {
+    
+private class AndroidAudioBridge {
 
-        @JavascriptInterface
-        public void scanAudio() {
-            runOnUiThread(() -> checkAudioPermission());
+    @JavascriptInterface
+    public void scanAudio() {
+        runOnUiThread(() -> checkAudioPermission());
+    }
+
+    @JavascriptInterface
+    public void playAudio(String uri, String title, String artist) {
+        if (uri == null || uri.isEmpty()) return;
+
+        Intent intent = new Intent(MainActivity.this, MusicService.class);
+        intent.setAction("PLAY");
+        intent.putExtra("uri", uri);
+        intent.putExtra("title", title);
+        intent.putExtra("artist", artist);
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            ContextCompat.startForegroundService(MainActivity.this, intent);
+        } else {
+            startService(intent);
         }
     }
+
+    @JavascriptInterface
+    public void pauseAudio() {
+        sendMusicCommand("PAUSE");
+    }
+
+    @JavascriptInterface
+    public void resumeAudio() {
+        sendMusicCommand("RESUME");
+    }
+
+    @JavascriptInterface
+    public void stopAudio() {
+        sendMusicCommand("STOP");
+    }
+
+    @JavascriptInterface
+    public void nextAudio() {
+        sendMusicCommand("NEXT");
+    }
+
+    @JavascriptInterface
+    public void previousAudio() {
+        sendMusicCommand("PREVIOUS");
+    }
+}
+
+private void sendMusicCommand(String action) {
+    Intent intent = new Intent(this, MusicService.class);
+    intent.setAction(action);
+    startService(intent);
+}
+
 
     private void checkAudioPermission() {
 
