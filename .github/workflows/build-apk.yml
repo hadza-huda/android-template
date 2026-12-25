@@ -20,7 +20,7 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Prepare mipmap launcher icons from aira.png
+      - name: Replace all launcher icons with aira.png
         run: |
           set -e
           RES="app/src/main/res"
@@ -31,25 +31,28 @@ jobs:
             cp "$RES/drawable-24/aira.png" "$SRC"
           fi
 
-          rm -rf "$RES/drawable-24"
-          rm -f "$RES/mipmap-anydpi-v26/ic_launcher.xml" "$RES/mipmap-anydpi-v26/ic_launcher_round.xml"
-
           test -f "$SRC"
 
+          # Hapus adaptive icon XML yang sering bikin balik ke robot Android
+          rm -rf "$RES/mipmap-anydpi-v26" "$RES/drawable-24"
+
           for d in mipmap-mdpi mipmap-hdpi mipmap-xhdpi mipmap-xxhdpi mipmap-xxxhdpi; do
+            rm -rf "$RES/$d"
             mkdir -p "$RES/$d"
             cp "$SRC" "$RES/$d/ic_launcher.png"
             cp "$SRC" "$RES/$d/ic_launcher_round.png"
           done
 
+          ls -la "$RES"/mipmap-*/ic_launcher*.png
+
       - name: Grant execute permission for gradlew
         run: chmod +x ./gradlew
 
       - name: Build debug APK
-        run: ./gradlew assembleDebug
+        run: ./gradlew clean assembleDebug
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: AIRA-MP3-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: app/build/outputs/apk/debug/aira mp3 gemini.apk
