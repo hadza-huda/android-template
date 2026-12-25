@@ -20,6 +20,48 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Generate launcher icons from aira.png
+        run: |
+          SRC="app/src/main/res/drawable/aira.png"
+          if [ ! -f "$SRC" ]; then
+            echo "ERROR: $SRC tidak ditemukan"
+            exit 1
+          fi
+
+          rm -f app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml \
+                app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml
+
+          python3 - <<'PY'
+          import os, shutil
+
+          src = "app/src/main/res/drawable/aira.png"
+          sizes = {
+              "mipmap-mdpi": 48,
+              "mipmap-hdpi": 72,
+              "mipmap-xhdpi": 96,
+              "mipmap-xxhdpi": 144,
+              "mipmap-xxxhdpi": 192,
+          }
+
+          try:
+              from PIL import Image
+              img = Image.open(src).convert("RGBA")
+              for folder, px in sizes.items():
+                  out_dir = os.path.join("app/src/main/res", folder)
+                  os.makedirs(out_dir, exist_ok=True)
+                  resized = img.resize((px, px), Image.Resampling.LANCZOS)
+                  resized.save(os.path.join(out_dir, "ic_launcher.png"))
+                  resized.save(os.path.join(out_dir, "ic_launcher_round.png"))
+              print("Generated mipmap icons via Pillow.")
+          except Exception as exc:
+              print("Pillow unavailable, falling back to direct copy:", exc)
+              for folder in sizes:
+                  out_dir = os.path.join("app/src/main/res", folder)
+                  os.makedirs(out_dir, exist_ok=True)
+                  shutil.copyfile(src, os.path.join(out_dir, "ic_launcher.png"))
+                  shutil.copyfile(src, os.path.join(out_dir, "ic_launcher_round.png"))
+          PY
+
       - name: Grant execute permission for gradlew
         run: chmod +x ./gradlew
 
