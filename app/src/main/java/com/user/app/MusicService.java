@@ -6,6 +6,7 @@ import android.net.Uri;
 import androidx.annotation.Nullable;
 import androidx.media3.common.MediaItem;
 import androidx.media3.common.MediaMetadata;
+import androidx.media3.common.Player;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.session.MediaSession;
 import androidx.media3.session.MediaSessionService;
@@ -35,6 +36,7 @@ public class MusicService extends MediaSessionService {
     @Override
     public MediaSession onGetSession(
             MediaSession.ControllerInfo controllerInfo) {
+
         return mediaSession;
     }
 
@@ -93,12 +95,29 @@ public class MusicService extends MediaSessionService {
             }
 
             else if ("PREVIOUS".equals(action)) {
+
                 if (player.hasPreviousMediaItem()) {
                     player.seekToPreviousMediaItem();
                     player.play();
+
                 } else if (player.getCurrentPosition() > 3000) {
                     player.seekTo(0);
                 }
+            }
+
+            // REPEAT OFF
+            else if ("REPEAT_OFF".equals(action)) {
+                player.setRepeatMode(Player.REPEAT_MODE_OFF);
+            }
+
+            // REPEAT ONE
+            else if ("REPEAT_ONE".equals(action)) {
+                player.setRepeatMode(Player.REPEAT_MODE_ONE);
+            }
+
+            // REPEAT ALL
+            else if ("REPEAT_ALL".equals(action)) {
+                player.setRepeatMode(Player.REPEAT_MODE_ALL);
             }
         }
 
@@ -112,8 +131,12 @@ public class MusicService extends MediaSessionService {
 
         MediaMetadata metadata =
                 new MediaMetadata.Builder()
-                        .setTitle(title == null ? "AIRA MP3" : title)
-                        .setArtist(artist == null ? "Unknown Artist" : artist)
+                        .setTitle(
+                                title == null ? "AIRA MP3" : title
+                        )
+                        .setArtist(
+                                artist == null ? "Unknown Artist" : artist
+                        )
                         .build();
 
         MediaItem item =
