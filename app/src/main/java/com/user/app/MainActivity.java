@@ -8,6 +8,7 @@ import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.content.Intent;
 import android.net.Uri;
+import android.webkit.ValueCallback;
 
 import androidx.appcompat.app.AppCompatActivity;
 
