@@ -32,6 +32,8 @@ public class MainActivity extends AppCompatActivity {
 
     private static final String PWA_URL = "https://hadza-huda.github.io/AIRA-MP3-GEMINI/";
 
+    private static MainActivity instance;
+
     private WebView webView;
     private ValueCallback<Uri[]> filePathCallback;
 
@@ -65,9 +67,20 @@ public class MainActivity extends AppCompatActivity {
                 }
             });
 
+    public static void pushProgressFromService(long posMs, long durMs, boolean isPlaying) {
+        MainActivity act = instance;
+        if (act == null || act.webView == null) return;
+        act.runOnUiThread(() -> {
+            String js = "if(window.syncNativeProgress){window.syncNativeProgress("
+                    + posMs + "," + durMs + "," + isPlaying + ");}";
+            act.webView.evaluateJavascript(js, null);
+        });
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        instance = this;
         setContentView(R.layout.activity_main);
 
         webView = findViewById(R.id.webview);
@@ -127,6 +140,14 @@ public class MainActivity extends AppCompatActivity {
         webView.loadUrl(PWA_URL);
     }
 
+    @Override
+    protected void onDestroy() {
+        if (instance == this) {
+            instance = null;
+        }
+        super.onDestroy();
+    }
+
     private void requestRuntimePermissionsIfNeeded() {
         List<String> needed = new ArrayList<>();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -179,7 +200,7 @@ public class MainActivity extends AppCompatActivity {
         runOnUiThread(() -> webView.evaluateJavascript("window.receiveNativeTracks(" + jsonArg + ");", null));
     }
 
-    private void sendServiceAction(String action, String uri, String title, String artist, String repeatMode) {
+    private void sendServiceAction(String action, String uri, String title, String artist, String repeatMode, long seekMs) {
         try {
             Intent intent = new Intent(this, MusicService.class);
             intent.setAction(action);
@@ -187,6 +208,7 @@ public class MainActivity extends AppCompatActivity {
             if (title != null) intent.putExtra("EXTRA_TITLE", title);
             if (artist != null) intent.putExtra("EXTRA_ARTIST", artist);
             if (repeatMode != null) intent.putExtra("EXTRA_REPEAT", repeatMode);
+            if (seekMs >= 0) intent.putExtra("EXTRA_SEEK_MS", seekMs);
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 startForegroundService(intent);
             } else {
@@ -211,17 +233,32 @@ public class MainActivity extends AppCompatActivity {
 
         @JavascriptInterface
         public void playUri(String uri, String title, String artist) {
-            runOnUiThread(() -> sendServiceAction("PLAY_URI", uri, title, artist, null));
+            runOnUiThread(() -> sendServiceAction("PLAY_URI", uri, title, artist, null, -1L));
+        }
+
+        @JavascriptInterface
+        public void pauseNative() {
+            runOnUiThread(() -> sendServiceAction("PAUSE", null, null, null, null, -1L));
+        }
+
+        @JavascriptInterface
+        public void resumeNative() {
+            runOnUiThread(() -> sendServiceAction("RESUME", null, null, null, null, -1L));
+        }
+
+        @JavascriptInterface
+        public void seekNative(long positionMs) {
+            runOnUiThread(() -> sendServiceAction("SEEK_TO", null, null, null, null, Math.max(0L, positionMs)));
         }
 
         @JavascriptInterface
         public void syncTrack(String title, String artist) {
-            runOnUiThread(() -> sendServiceAction("SYNC_TRACK", null, title, artist, null));
+            runOnUiThread(() -> sendServiceAction("SYNC_TRACK", null, title, artist, null, -1L));
         }
 
         @JavascriptInterface
         public void setRepeatMode(String mode) {
-            runOnUiThread(() -> sendServiceAction("SET_REPEAT", null, null, null, mode));
+            runOnUiThread(() -> sendServiceAction("SET_REPEAT", null, null, null, mode, -1L));
         }
     }
 }
