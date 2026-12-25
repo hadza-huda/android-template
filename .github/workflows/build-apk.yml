@@ -1,10 +1,11 @@
-name: Build Darussalam Music APK
+
+name: Build AIRA MP3 APK
 
 on:
   workflow_dispatch:
   push:
     branches:
-      - master
+      - redesign
 
 jobs:
   build:
@@ -20,13 +21,13 @@ jobs:
           distribution: temurin
           java-version: 17
 
-      - name: Build APK
+      - name: Build AIRA MP3 APK
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug
 
-      - name: Upload APK
+      - name: Upload AIRA MP3 APK
         uses: actions/upload-artifact@v4
         with:
-          name: Darussalam-Music-APK
+          name: AIRA-MP3-APK
           path: app/build/outputs/apk/debug/*.apk
