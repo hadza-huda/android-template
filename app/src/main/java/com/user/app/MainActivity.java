@@ -1,23 +1,30 @@
 package com.user.app;
 
-import android.os.Bundle;
+import android.Manifest;
+import android.app.Activity;
 import android.content.Intent;
-import android.content.ContentUris;
 import android.content.pm.PackageManager;
-import android.net.Uri;
 import android.database.Cursor;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
 import android.provider.MediaStore;
-import android.webkit.WebView;
-import android.webkit.WebViewClient;
+import android.webkit.JavascriptInterface;
+import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
-import android.webkit.ValueCallback;
-import android.webkit.JavascriptInterface;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
 
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.app.ActivityCompat;
+import androidx.core.content.ContextCompat;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
+
+import java.util.HashSet;
+import java.util.Set;
 
 public class MainActivity extends AppCompatActivity {
 
@@ -40,6 +47,7 @@ public class MainActivity extends AppCompatActivity {
         webView.getSettings().setJavaScriptEnabled(true);
         webView.getSettings().setDomStorageEnabled(true);
         webView.getSettings().setMediaPlaybackRequiresUserGesture(false);
+        webView.getSettings().setAllowContentAccess(true);
 
         webView.addJavascriptInterface(
                 new AndroidAudioBridge(),
@@ -49,9 +57,9 @@ public class MainActivity extends AppCompatActivity {
         webView.setWebChromeClient(new WebChromeClient() {
             @Override
             public boolean onShowFileChooser(
-                    WebView webView,
+                    WebView view,
                     ValueCallback<Uri[]> callback,
-                    FileChooserParams fileChooserParams) {
+                    FileChooserParams params) {
 
                 if (filePathCallback != null) {
                     filePathCallback.onReceiveValue(null);
@@ -100,117 +108,201 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
+    private boolean handleUrl(Uri uri) {
+        String host = uri.getHost();
+
+        if ("hadza-huda.github.io".equals(host)) {
+            return false;
+        }
+
+        try {
+            Intent intent = new Intent(Intent.ACTION_VIEW, uri);
+            startActivity(intent);
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+
+        return true;
+    }
+
     private class AndroidAudioBridge {
 
         @JavascriptInterface
         public void scanAudio() {
-            runOnUiThread(() -> {
+            runOnUiThread(() -> checkAudioPermission());
+        }
+    }
 
-                String permission;
+    private void checkAudioPermission() {
 
-                if (android.os.Build.VERSION.SDK_INT >= 33) {
-                    permission = "android.permission.READ_MEDIA_AUDIO";
-                } else if (android.os.Build.VERSION.SDK_INT >= 23) {
-                    permission = "android.permission.READ_EXTERNAL_STORAGE";
-                } else {
-                    scanAudioLibrary();
-                    return;
-                }
+        String permission;
 
-                if (checkSelfPermission(permission)
-                        == PackageManager.PERMISSION_GRANTED) {
-                    scanAudioLibrary();
-                } else {
-                    requestPermissions(
-                            new String[]{permission},
-                            AUDIO_PERMISSION_REQUEST
-                    );
-                }
-            });
+        if (Build.VERSION.SDK_INT >= 33) {
+            permission = Manifest.permission.READ_MEDIA_AUDIO;
+        } else if (Build.VERSION.SDK_INT >= 23) {
+            permission = Manifest.permission.READ_EXTERNAL_STORAGE;
+        } else {
+            scanAudioLibrary();
+            return;
+        }
+
+        if (ContextCompat.checkSelfPermission(
+                this, permission) == PackageManager.PERMISSION_GRANTED) {
+
+            scanAudioLibrary();
+
+        } else {
+            ActivityCompat.requestPermissions(
+                    this,
+                    new String[]{permission},
+                    AUDIO_PERMISSION_REQUEST
+            );
         }
     }
 
     private void scanAudioLibrary() {
-        new Thread(() -> {
-            JSONArray result = new JSONArray();
 
-            Cursor cursor = null;
+        new Thread(() -> {
+
+            JSONArray result = new JSONArray();
+            Set<String> seen = new HashSet<>();
 
             try {
-                Uri collection =
-                        MediaStore.Audio.Media.EXTERNAL_CONTENT_URI;
 
-                String[] projection = {
-                        MediaStore.Audio.Media._ID,
-                        MediaStore.Audio.Media.TITLE,
-                        MediaStore.Audio.Media.ARTIST,
-                        MediaStore.Audio.Media.ALBUM,
-                        MediaStore.Audio.Media.DURATION,
-                        MediaStore.Audio.Media.DISPLAY_NAME
-                };
+                if (Build.VERSION.SDK_INT >= 29) {
 
-                cursor = getContentResolver().query(
-                        collection,
-                        projection,
-                        null,
-                        null,
-                        MediaStore.Audio.Media.TITLE + " ASC"
-                );
+                    Set<String> volumes =
+                            MediaStore.getExternalVolumeNames(
+                                    getApplicationContext()
+                            );
 
-                if (cursor != null) {
-                    int idCol = cursor.getColumnIndexOrThrow(
-                            MediaStore.Audio.Media._ID);
-                    int titleCol = cursor.getColumnIndexOrThrow(
-                            MediaStore.Audio.Media.TITLE);
-                    int artistCol = cursor.getColumnIndexOrThrow(
-                            MediaStore.Audio.Media.ARTIST);
-                    int albumCol = cursor.getColumnIndexOrThrow(
-                            MediaStore.Audio.Media.ALBUM);
-                    int durationCol = cursor.getColumnIndexOrThrow(
-                            MediaStore.Audio.Media.DURATION);
-                    int nameCol = cursor.getColumnIndexOrThrow(
-                            MediaStore.Audio.Media.DISPLAY_NAME);
+                    for (String volume : volumes) {
+                        Uri collection =
+                                MediaStore.Audio.Media.getContentUri(volume);
 
-                    while (cursor.moveToNext()) {
-                        long id = cursor.getLong(idCol);
-
-                        Uri contentUri = ContentUris.withAppendedId(
-                                collection, id
-                        );
-
-                        JSONObject track = new JSONObject();
-
-                        track.put("id", id);
-                        track.put("uri", contentUri.toString());
-                        track.put("title", cursor.getString(titleCol));
-                        track.put("artist", cursor.getString(artistCol));
-                        track.put("album", cursor.getString(albumCol));
-                        track.put("duration", cursor.getLong(durationCol));
-                        track.put("filename", cursor.getString(nameCol));
-
-                        result.put(track);
+                        readAudioVolume(collection, result, seen);
                     }
+
+                } else {
+
+                    Uri collection =
+                            MediaStore.Audio.Media.EXTERNAL_CONTENT_URI;
+
+                    readAudioVolume(collection, result, seen);
                 }
 
             } catch (Exception e) {
                 e.printStackTrace();
-            } finally {
-                if (cursor != null) {
-                    cursor.close();
-                }
             }
 
             final String json = result.toString();
 
             runOnUiThread(() -> {
-                webView.evaluateJavascript(
-                        "window.onAndroidAudioScan && " +
-                        "window.onAndroidAudioScan(" + JSONObject.quote(json) + ");",
-                        null
-                );
+
+                if (webView != null) {
+                    webView.evaluateJavascript(
+                            "window.onAndroidAudioScan && " +
+                            "window.onAndroidAudioScan(" +
+                            JSONObject.quote(json) + ");",
+                            null
+                    );
+                }
+
             });
 
         }).start();
+    }
+
+    private void readAudioVolume(
+            Uri collection,
+            JSONArray result,
+            Set<String> seen) {
+
+        Cursor cursor = null;
+
+        try {
+
+            String[] projection = {
+                    MediaStore.Audio.Media._ID,
+                    MediaStore.Audio.Media.TITLE,
+                    MediaStore.Audio.Media.ARTIST,
+                    MediaStore.Audio.Media.ALBUM,
+                    MediaStore.Audio.Media.DURATION,
+                    MediaStore.Audio.Media.DISPLAY_NAME
+            };
+
+            cursor = getContentResolver().query(
+                    collection,
+                    projection,
+                    null,
+                    null,
+                    MediaStore.Audio.Media.TITLE + " ASC"
+            );
+
+            if (cursor == null) return;
+
+            int idCol = cursor.getColumnIndexOrThrow(
+                    MediaStore.Audio.Media._ID);
+
+            int titleCol = cursor.getColumnIndexOrThrow(
+                    MediaStore.Audio.Media.TITLE);
+
+            int artistCol = cursor.getColumnIndexOrThrow(
+                    MediaStore.Audio.Media.ARTIST);
+
+            int albumCol = cursor.getColumnIndexOrThrow(
+                    MediaStore.Audio.Media.ALBUM);
+
+            int durationCol = cursor.getColumnIndexOrThrow(
+                    MediaStore.Audio.Media.DURATION);
+
+            int nameCol = cursor.getColumnIndexOrThrow(
+                    MediaStore.Audio.Media.DISPLAY_NAME);
+
+            while (cursor.moveToNext()) {
+
+                long id = cursor.getLong(idCol);
+
+                Uri audioUri = Uri.withAppendedPath(
+                        collection,
+                        String.valueOf(id)
+                );
+
+                String uriString = audioUri.toString();
+
+                if (!seen.add(uriString)) continue;
+
+                JSONObject track = new JSONObject();
+
+                track.put("id", id);
+                track.put("uri", uriString);
+
+                track.put("title",
+                        cursor.getString(titleCol));
+
+                track.put("artist",
+                        cursor.getString(artistCol));
+
+                track.put("album",
+                        cursor.getString(albumCol));
+
+                track.put("duration",
+                        cursor.getLong(durationCol));
+
+                track.put("filename",
+                        cursor.getString(nameCol));
+
+                result.put(track);
+            }
+
+        } catch (Exception e) {
+            e.printStackTrace();
+
+        } finally {
+            if (cursor != null) {
+                cursor.close();
+            }
+        }
     }
 
     @Override
@@ -220,14 +312,20 @@ public class MainActivity extends AppCompatActivity {
             int[] grantResults) {
 
         super.onRequestPermissionsResult(
-                requestCode, permissions, grantResults
+                requestCode,
+                permissions,
+                grantResults
         );
 
         if (requestCode == AUDIO_PERMISSION_REQUEST) {
+
             if (grantResults.length > 0 &&
                     grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+
                 scanAudioLibrary();
-            } else {
+
+            } else if (webView != null) {
+
                 webView.evaluateJavascript(
                         "window.onAndroidAudioPermissionDenied && " +
                         "window.onAndroidAudioPermissionDenied();",
@@ -246,16 +344,16 @@ public class MainActivity extends AppCompatActivity {
         super.onActivityResult(requestCode, resultCode, data);
 
         if (requestCode == FILE_CHOOSER_REQUEST_CODE) {
+
             if (filePathCallback == null) return;
 
             Uri[] results = null;
 
-            if (resultCode == RESULT_OK && data != null) {
-                Uri uri = data.getData();
+            if (resultCode == Activity.RESULT_OK &&
+                    data != null &&
+                    data.getData() != null) {
 
-                if (uri != null) {
-                    results = new Uri[]{uri};
-                }
+                results = new Uri[]{data.getData()};
             }
 
             filePathCallback.onReceiveValue(results);
@@ -263,25 +361,9 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    private boolean handleUrl(Uri uri) {
-        String host = uri.getHost();
-
-        if ("hadza-huda.github.io".equals(host)) {
-            return false;
-        }
-
-        try {
-            Intent intent = new Intent(Intent.ACTION_VIEW, uri);
-            startActivity(intent);
-        } catch (Exception e) {
-            e.printStackTrace();
-        }
-
-        return true;
-    }
-
     @Override
     public void onBackPressed() {
+
         if (webView != null && webView.canGoBack()) {
             webView.goBack();
         } else {
@@ -291,14 +373,17 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     protected void onSaveInstanceState(Bundle outState) {
+
         if (webView != null) {
             webView.saveState(outState);
         }
+
         super.onSaveInstanceState(outState);
     }
 
     @Override
     protected void onDestroy() {
+
         if (filePathCallback != null) {
             filePathCallback.onReceiveValue(null);
             filePathCallback = null;
