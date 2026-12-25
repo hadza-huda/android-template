@@ -167,8 +167,24 @@ private class AndroidAudioBridge {
         runOnUiThread(() -> checkAudioPermission());
     }
 
-    @JavascriptInterface
-    public void playAudio(String uri, String title, String artist) {
+    
+@JavascriptInterface
+public void playQueue(String queueJson, int index) {
+
+    if (queueJson == null || queueJson.isEmpty()) return;
+
+    Intent intent = new Intent(MainActivity.this, MusicService.class);
+    intent.setAction("QUEUE");
+    intent.putExtra("queue", queueJson);
+    intent.putExtra("index", index);
+
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        ContextCompat.startForegroundService(MainActivity.this, intent);
+    } else {
+        startService(intent);
+    }
+}
+
         if (uri == null || uri.isEmpty()) return;
 
         Intent intent = new Intent(MainActivity.this, MusicService.class);
