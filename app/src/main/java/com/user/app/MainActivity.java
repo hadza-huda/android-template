@@ -8,11 +8,13 @@ import android.database.Cursor;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.ParcelFileDescriptor;
 import android.provider.MediaStore;
 import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 
@@ -23,8 +25,15 @@ import androidx.core.content.ContextCompat;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.io.FileInputStream;
+import java.io.FilterInputStream;
+import java.io.IOException;
+import java.io.InputStream;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class MainActivity extends AppCompatActivity {
 
@@ -36,6 +45,12 @@ public class MainActivity extends AppCompatActivity {
 
     private static final String HOME_URL =
             "https://hadza-huda.github.io/darussalam-music/";
+
+    private static final String STREAM_HOST =
+            "appassets.androidplatform.net";
+
+    private final Map<String, Uri> audioFiles =
+            new ConcurrentHashMap<>();
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -86,6 +101,25 @@ public class MainActivity extends AppCompatActivity {
         });
 
         webView.setWebViewClient(new WebViewClient() {
+
+            @Override
+            public WebResourceResponse shouldInterceptRequest(
+                    WebView view,
+                    WebResourceRequest request) {
+
+                Uri url = request.getUrl();
+
+                if (STREAM_HOST.equals(url.getHost())
+                        && url.getPath() != null
+                        && url.getPath().startsWith("/audio/")) {
+
+                    String token = url.getLastPathSegment();
+                    return streamAudio(token, request);
+                }
+
+                return super.shouldInterceptRequest(view, request);
+            }
+
             @Override
             public boolean shouldOverrideUrlLoading(
                     WebView view,
@@ -177,6 +211,7 @@ public class MainActivity extends AppCompatActivity {
                             );
 
                     for (String volume : volumes) {
+
                         Uri collection =
                                 MediaStore.Audio.Media.getContentUri(volume);
 
@@ -195,7 +230,7 @@ public class MainActivity extends AppCompatActivity {
                 e.printStackTrace();
             }
 
-            final String json = result.toString();
+            String json = result.toString();
 
             runOnUiThread(() -> {
 
@@ -268,29 +303,27 @@ public class MainActivity extends AppCompatActivity {
                         String.valueOf(id)
                 );
 
-                String uriString = audioUri.toString();
+                String originalUri = audioUri.toString();
 
-                if (!seen.add(uriString)) continue;
+                if (!seen.add(originalUri)) continue;
+
+                String token = UUID.randomUUID().toString();
+                audioFiles.put(token, audioUri);
 
                 JSONObject track = new JSONObject();
 
                 track.put("id", id);
-                track.put("uri", uriString);
+                track.put("uri", originalUri);
+                track.put(
+                        "streamUrl",
+                        "https://" + STREAM_HOST + "/audio/" + token
+                );
 
-                track.put("title",
-                        cursor.getString(titleCol));
-
-                track.put("artist",
-                        cursor.getString(artistCol));
-
-                track.put("album",
-                        cursor.getString(albumCol));
-
-                track.put("duration",
-                        cursor.getLong(durationCol));
-
-                track.put("filename",
-                        cursor.getString(nameCol));
+                track.put("title", cursor.getString(titleCol));
+                track.put("artist", cursor.getString(artistCol));
+                track.put("album", cursor.getString(albumCol));
+                track.put("duration", cursor.getLong(durationCol));
+                track.put("filename", cursor.getString(nameCol));
 
                 result.put(track);
             }
@@ -305,6 +338,213 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
+    private WebResourceResponse streamAudio(
+            String token,
+            WebResourceRequest request) {
+
+        Uri audioUri = audioFiles.get(token);
+
+        if (audioUri == null) {
+            return errorResponse(404, "Not Found");
+        }
+
+        ParcelFileDescriptor pfd = null;
+
+        try {
+
+            pfd = getContentResolver().openFileDescriptor(
+                    audioUri, "r");
+
+            if (pfd == null) {
+                return errorResponse(404, "Not Found");
+            }
+
+            long length = pfd.getStatSize();
+
+            if (length < 0) {
+                pfd.close();
+                return errorResponse(500, "Unknown Length");
+            }
+
+            String mime = getContentResolver().getType(audioUri);
+
+            if (mime == null) {
+                mime = "audio/mpeg";
+            }
+
+            long start = 0;
+            long end = length - 1;
+            int status = 200;
+            String reason = "OK";
+
+            String range = null;
+
+            for (Map.Entry<String, String> entry :
+                    request.getRequestHeaders().entrySet()) {
+
+                if ("Range".equalsIgnoreCase(entry.getKey())) {
+                    range = entry.getValue();
+                    break;
+                }
+            }
+
+            if (range != null && range.startsWith("bytes=")) {
+
+                try {
+                    String value = range.substring(6).trim();
+                    String[] parts = value.split("-", 2);
+
+                    start = Long.parseLong(parts[0]);
+
+                    if (parts.length > 1 && !parts[1].isEmpty()) {
+                        end = Long.parseLong(parts[1]);
+                    }
+
+                    if (start < 0 || start >= length
+                            || end < start) {
+
+                        pfd.close();
+
+                        return rangeError(length);
+                    }
+
+                    end = Math.min(end, length - 1);
+                    status = 206;
+                    reason = "Partial Content";
+
+                } catch (Exception e) {
+                    pfd.close();
+                    return rangeError(length);
+                }
+            }
+
+            long contentLength = end - start + 1;
+
+            FileInputStream fileStream =
+                    new FileInputStream(pfd.getFileDescriptor());
+
+            long skipped = 0;
+
+            while (skipped < start) {
+                long n = fileStream.skip(start - skipped);
+
+                if (n <= 0) {
+                    fileStream.close();
+                    pfd.close();
+                    return errorResponse(500, "Cannot Seek");
+                }
+
+                skipped += n;
+            }
+
+            InputStream limited = new LimitedInputStream(
+                    fileStream, contentLength);
+
+            Map<String, String> headers =
+                    new java.util.HashMap<>();
+
+            headers.put("Accept-Ranges", "bytes");
+            headers.put("Access-Control-Allow-Origin", "*");
+            headers.put("Cache-Control", "no-store");
+            headers.put("Content-Length",
+                    String.valueOf(contentLength));
+
+            if (status == 206) {
+                headers.put(
+                        "Content-Range",
+                        "bytes " + start + "-" + end + "/" + length
+                );
+            }
+
+            return new WebResourceResponse(
+                    mime,
+                    null,
+                    status,
+                    reason,
+                    headers,
+                    limited
+            );
+
+        } catch (Exception e) {
+            e.printStackTrace();
+
+            if (pfd != null) {
+                try {
+                    pfd.close();
+                } catch (Exception ignored) {}
+            }
+
+            return errorResponse(500, "Audio Read Error");
+        }
+    }
+
+    private WebResourceResponse rangeError(long length) {
+
+        Map<String, String> headers =
+                new java.util.HashMap<>();
+
+        headers.put("Content-Range", "bytes */" + length);
+
+        return new WebResourceResponse(
+                "text/plain",
+                "UTF-8",
+                416,
+                "Range Not Satisfiable",
+                headers,
+                null
+        );
+    }
+
+    private WebResourceResponse errorResponse(
+            int status, String reason) {
+
+        return new WebResourceResponse(
+                "text/plain",
+                "UTF-8",
+                status,
+                reason,
+                new java.util.HashMap<>(),
+                null
+        );
+    }
+
+    private static class LimitedInputStream
+            extends FilterInputStream {
+
+        private long remaining;
+
+        LimitedInputStream(InputStream input, long length) {
+            super(input);
+            remaining = length;
+        }
+
+        @Override
+        public int read() throws IOException {
+            if (remaining <= 0) return -1;
+
+            int value = super.read();
+
+            if (value != -1) remaining--;
+
+            return value;
+        }
+
+        @Override
+        public int read(byte[] buffer, int offset, int count)
+                throws IOException {
+
+            if (remaining <= 0) return -1;
+
+            int allowed = (int) Math.min(count, remaining);
+
+            int read = super.read(buffer, offset, allowed);
+
+            if (read > 0) remaining -= read;
+
+            return read;
+        }
+    }
+
     @Override
     public void onRequestPermissionsResult(
             int requestCode,
@@ -312,10 +552,7 @@ public class MainActivity extends AppCompatActivity {
             int[] grantResults) {
 
         super.onRequestPermissionsResult(
-                requestCode,
-                permissions,
-                grantResults
-        );
+                requestCode, permissions, grantResults);
 
         if (requestCode == AUDIO_PERMISSION_REQUEST) {
 
@@ -392,6 +629,8 @@ public class MainActivity extends AppCompatActivity {
         if (webView != null) {
             webView.destroy();
         }
+
+        audioFiles.clear();
 
         super.onDestroy();
     }
