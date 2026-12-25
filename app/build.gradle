@@ -1,12 +1,11 @@
-
 apply plugin: 'com.android.application'
 
 android {
-    namespace "com.user.app"
+    namespace "com.aira.mp3"
     compileSdkVersion 35
 
     defaultConfig {
-        applicationId "com.user.app"
+        applicationId "com.aira.mp3"
         minSdkVersion 21
         targetSdkVersion 33
         versionCode 2
