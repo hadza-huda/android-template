@@ -123,6 +123,11 @@ public class MusicService extends Service {
         }
     }
 
+    private int resolveNotificationIcon() {
+        int resId = getResources().getIdentifier("aira", "drawable", getPackageName());
+        return resId != 0 ? resId : android.R.drawable.ic_media_play;
+    }
+
     private Notification buildNotification() {
         Intent openIntent = new Intent(this, MainActivity.class);
         PendingIntent contentIntent = PendingIntent.getActivity(
@@ -133,7 +138,7 @@ public class MusicService extends Service {
         );
 
         return new NotificationCompat.Builder(this, CHANNEL_ID)
-                .setSmallIcon(R.drawable.aira)
+                .setSmallIcon(resolveNotificationIcon())
                 .setContentTitle(currentTitle)
                 .setContentText(currentArtist + " • Repeat: " + repeatMode)
                 .setContentIntent(contentIntent)
