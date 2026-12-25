@@ -42,6 +42,7 @@ public class MainActivity extends AppCompatActivity {
 
     private static final int FILE_CHOOSER_REQUEST_CODE = 1001;
     private static final int AUDIO_PERMISSION_REQUEST = 2001;
+    private static final int NOTIFICATION_PERMISSION_REQUEST = 3001;
 
     private static final String HOME_URL =
             "https://hadza-huda.github.io/HadzaHuda-Mp3/";
@@ -70,6 +71,7 @@ public class MainActivity extends AppCompatActivity {
         );
 
         webView.setWebChromeClient(new WebChromeClient() {
+
             @Override
             public boolean onShowFileChooser(
                     WebView view,
@@ -124,6 +126,7 @@ public class MainActivity extends AppCompatActivity {
             public boolean shouldOverrideUrlLoading(
                     WebView view,
                     WebResourceRequest request) {
+
                 return handleUrl(request.getUrl());
             }
 
@@ -131,6 +134,7 @@ public class MainActivity extends AppCompatActivity {
             public boolean shouldOverrideUrlLoading(
                     WebView view,
                     String url) {
+
                 return handleUrl(Uri.parse(url));
             }
         });
@@ -140,9 +144,12 @@ public class MainActivity extends AppCompatActivity {
         } else {
             webView.restoreState(savedInstanceState);
         }
+
+        requestNotificationPermission();
     }
 
     private boolean handleUrl(Uri uri) {
+
         String host = uri.getHost();
 
         if ("hadza-huda.github.io".equals(host)) {
@@ -159,99 +166,161 @@ public class MainActivity extends AppCompatActivity {
         return true;
     }
 
-    
-private class AndroidAudioBridge {
+    // =====================================
+    // IZIN NOTIFIKASI
+    // =====================================
 
-    @JavascriptInterface
-    public void scanAudio() {
-        runOnUiThread(() -> checkAudioPermission());
-    }
+    private void requestNotificationPermission() {
 
-    
-@JavascriptInterface
-public void playQueue(String queueJson, int index) {
+        if (Build.VERSION.SDK_INT >= 33) {
 
-    if (queueJson == null || queueJson.isEmpty()) return;
+            if (ContextCompat.checkSelfPermission(
+                    this,
+                    Manifest.permission.POST_NOTIFICATIONS
+            ) != PackageManager.PERMISSION_GRANTED) {
 
-    Intent intent = new Intent(MainActivity.this, MusicService.class);
-    intent.setAction("QUEUE");
-    intent.putExtra("queue", queueJson);
-    intent.putExtra("index", index);
-
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-        ContextCompat.startForegroundService(MainActivity.this, intent);
-    } else {
-        startService(intent);
-    }
-}
-
-        if (uri == null || uri.isEmpty()) return;
-
-        Intent intent = new Intent(MainActivity.this, MusicService.class);
-        intent.setAction("PLAY");
-        intent.putExtra("uri", uri);
-        intent.putExtra("title", title);
-        intent.putExtra("artist", artist);
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            ContextCompat.startForegroundService(MainActivity.this, intent);
-        } else {
-            startService(intent);
+                ActivityCompat.requestPermissions(
+                        this,
+                        new String[]{
+                                Manifest.permission.POST_NOTIFICATIONS
+                        },
+                        NOTIFICATION_PERMISSION_REQUEST
+                );
+            }
         }
     }
 
-    @JavascriptInterface
-    public void pauseAudio() {
-        sendMusicCommand("PAUSE");
+    // =====================================
+    // JAVASCRIPT BRIDGE
+    // =====================================
+
+    private class AndroidAudioBridge {
+
+        @JavascriptInterface
+        public void scanAudio() {
+            runOnUiThread(() -> checkAudioPermission());
+        }
+
+        @JavascriptInterface
+        public void playAudio(
+                String uri,
+                String title,
+                String artist) {
+
+            if (uri == null || uri.isEmpty()) return;
+
+            Intent intent = new Intent(
+                    MainActivity.this,
+                    MusicService.class
+            );
+
+            intent.setAction("PLAY");
+            intent.putExtra("uri", uri);
+            intent.putExtra("title", title);
+            intent.putExtra("artist", artist);
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                ContextCompat.startForegroundService(
+                        MainActivity.this,
+                        intent
+                );
+            } else {
+                startService(intent);
+            }
+        }
+
+        @JavascriptInterface
+        public void playQueue(String queueJson, int index) {
+
+            if (queueJson == null || queueJson.isEmpty()) return;
+
+            Intent intent = new Intent(
+                    MainActivity.this,
+                    MusicService.class
+            );
+
+            intent.setAction("QUEUE");
+            intent.putExtra("queue", queueJson);
+            intent.putExtra("index", index);
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                ContextCompat.startForegroundService(
+                        MainActivity.this,
+                        intent
+                );
+            } else {
+                startService(intent);
+            }
+        }
+
+        @JavascriptInterface
+        public void pauseAudio() {
+            sendMusicCommand("PAUSE");
+        }
+
+        @JavascriptInterface
+        public void resumeAudio() {
+            sendMusicCommand("RESUME");
+        }
+
+        @JavascriptInterface
+        public void stopAudio() {
+            sendMusicCommand("STOP");
+        }
+
+        @JavascriptInterface
+        public void nextAudio() {
+            sendMusicCommand("NEXT");
+        }
+
+        @JavascriptInterface
+        public void previousAudio() {
+            sendMusicCommand("PREVIOUS");
+        }
     }
 
-    @JavascriptInterface
-    public void resumeAudio() {
-        sendMusicCommand("RESUME");
+    private void sendMusicCommand(String action) {
+
+        Intent intent = new Intent(
+                this,
+                MusicService.class
+        );
+
+        intent.setAction(action);
+        startService(intent);
     }
 
-    @JavascriptInterface
-    public void stopAudio() {
-        sendMusicCommand("STOP");
-    }
-
-    @JavascriptInterface
-    public void nextAudio() {
-        sendMusicCommand("NEXT");
-    }
-
-    @JavascriptInterface
-    public void previousAudio() {
-        sendMusicCommand("PREVIOUS");
-    }
-}
-
-private void sendMusicCommand(String action) {
-    Intent intent = new Intent(this, MusicService.class);
-    intent.setAction(action);
-    startService(intent);
-}
-
+    // =====================================
+    // IZIN AKSES AUDIO
+    // =====================================
 
     private void checkAudioPermission() {
 
         String permission;
 
         if (Build.VERSION.SDK_INT >= 33) {
+
             permission = Manifest.permission.READ_MEDIA_AUDIO;
+
         } else if (Build.VERSION.SDK_INT >= 23) {
+
             permission = Manifest.permission.READ_EXTERNAL_STORAGE;
+
         } else {
+
             scanAudioLibrary();
             return;
         }
 
         if (ContextCompat.checkSelfPermission(
-                this, permission) == PackageManager.PERMISSION_GRANTED) {
+                this,
+                permission
+        ) == PackageManager.PERMISSION_GRANTED) {
 
             scanAudioLibrary();
 
         } else {
+
             ActivityCompat.requestPermissions(
                     this,
                     new String[]{permission},
@@ -259,6 +328,10 @@ private void sendMusicCommand(String action) {
             );
         }
     }
+
+    // =====================================
+    // PEMINDAIAN MUSIK
+    // =====================================
 
     private void scanAudioLibrary() {
 
@@ -301,6 +374,7 @@ private void sendMusicCommand(String action) {
             runOnUiThread(() -> {
 
                 if (webView != null) {
+
                     webView.evaluateJavascript(
                             "window.onAndroidAudioScan && " +
                             "window.onAndroidAudioScan(" +
@@ -308,7 +382,6 @@ private void sendMusicCommand(String action) {
                             null
                     );
                 }
-
             });
 
         }).start();
@@ -343,22 +416,28 @@ private void sendMusicCommand(String action) {
             if (cursor == null) return;
 
             int idCol = cursor.getColumnIndexOrThrow(
-                    MediaStore.Audio.Media._ID);
+                    MediaStore.Audio.Media._ID
+            );
 
             int titleCol = cursor.getColumnIndexOrThrow(
-                    MediaStore.Audio.Media.TITLE);
+                    MediaStore.Audio.Media.TITLE
+            );
 
             int artistCol = cursor.getColumnIndexOrThrow(
-                    MediaStore.Audio.Media.ARTIST);
+                    MediaStore.Audio.Media.ARTIST
+            );
 
             int albumCol = cursor.getColumnIndexOrThrow(
-                    MediaStore.Audio.Media.ALBUM);
+                    MediaStore.Audio.Media.ALBUM
+            );
 
             int durationCol = cursor.getColumnIndexOrThrow(
-                    MediaStore.Audio.Media.DURATION);
+                    MediaStore.Audio.Media.DURATION
+            );
 
             int nameCol = cursor.getColumnIndexOrThrow(
-                    MediaStore.Audio.Media.DISPLAY_NAME);
+                    MediaStore.Audio.Media.DISPLAY_NAME
+            );
 
             while (cursor.moveToNext()) {
 
@@ -374,12 +453,14 @@ private void sendMusicCommand(String action) {
                 if (!seen.add(originalUri)) continue;
 
                 String token = UUID.randomUUID().toString();
+
                 audioFiles.put(token, audioUri);
 
                 JSONObject track = new JSONObject();
 
                 track.put("id", id);
                 track.put("uri", originalUri);
+
                 track.put(
                         "streamUrl",
                         "https://" + STREAM_HOST + "/audio/" + token
@@ -395,14 +476,20 @@ private void sendMusicCommand(String action) {
             }
 
         } catch (Exception e) {
+
             e.printStackTrace();
 
         } finally {
+
             if (cursor != null) {
                 cursor.close();
             }
         }
     }
+
+    // =====================================
+    // STREAMING AUDIO UNTUK WEBVIEW
+    // =====================================
 
     private WebResourceResponse streamAudio(
             String token,
@@ -419,7 +506,9 @@ private void sendMusicCommand(String action) {
         try {
 
             pfd = getContentResolver().openFileDescriptor(
-                    audioUri, "r");
+                    audioUri,
+                    "r"
+            );
 
             if (pfd == null) {
                 return errorResponse(404, "Not Found");
@@ -440,6 +529,7 @@ private void sendMusicCommand(String action) {
 
             long start = 0;
             long end = length - 1;
+
             int status = 200;
             String reason = "OK";
 
@@ -457,6 +547,7 @@ private void sendMusicCommand(String action) {
             if (range != null && range.startsWith("bytes=")) {
 
                 try {
+
                     String value = range.substring(6).trim();
                     String[] parts = value.split("-", 2);
 
@@ -466,8 +557,7 @@ private void sendMusicCommand(String action) {
                         end = Long.parseLong(parts[1]);
                     }
 
-                    if (start < 0 || start >= length
-                            || end < start) {
+                    if (start < 0 || start >= length || end < start) {
 
                         pfd.close();
 
@@ -475,11 +565,14 @@ private void sendMusicCommand(String action) {
                     }
 
                     end = Math.min(end, length - 1);
+
                     status = 206;
                     reason = "Partial Content";
 
                 } catch (Exception e) {
+
                     pfd.close();
+
                     return rangeError(length);
                 }
             }
@@ -492,11 +585,14 @@ private void sendMusicCommand(String action) {
             long skipped = 0;
 
             while (skipped < start) {
+
                 long n = fileStream.skip(start - skipped);
 
                 if (n <= 0) {
+
                     fileStream.close();
                     pfd.close();
+
                     return errorResponse(500, "Cannot Seek");
                 }
 
@@ -504,7 +600,9 @@ private void sendMusicCommand(String action) {
             }
 
             InputStream limited = new LimitedInputStream(
-                    fileStream, contentLength);
+                    fileStream,
+                    contentLength
+            );
 
             Map<String, String> headers =
                     new java.util.HashMap<>();
@@ -512,10 +610,14 @@ private void sendMusicCommand(String action) {
             headers.put("Accept-Ranges", "bytes");
             headers.put("Access-Control-Allow-Origin", "*");
             headers.put("Cache-Control", "no-store");
-            headers.put("Content-Length",
-                    String.valueOf(contentLength));
+
+            headers.put(
+                    "Content-Length",
+                    String.valueOf(contentLength)
+            );
 
             if (status == 206) {
+
                 headers.put(
                         "Content-Range",
                         "bytes " + start + "-" + end + "/" + length
@@ -532,12 +634,14 @@ private void sendMusicCommand(String action) {
             );
 
         } catch (Exception e) {
+
             e.printStackTrace();
 
             if (pfd != null) {
                 try {
                     pfd.close();
-                } catch (Exception ignored) {}
+                } catch (Exception ignored) {
+                }
             }
 
             return errorResponse(500, "Audio Read Error");
@@ -549,7 +653,10 @@ private void sendMusicCommand(String action) {
         Map<String, String> headers =
                 new java.util.HashMap<>();
 
-        headers.put("Content-Range", "bytes */" + length);
+        headers.put(
+                "Content-Range",
+                "bytes */" + length
+        );
 
         return new WebResourceResponse(
                 "text/plain",
@@ -562,7 +669,8 @@ private void sendMusicCommand(String action) {
     }
 
     private WebResourceResponse errorResponse(
-            int status, String reason) {
+            int status,
+            String reason) {
 
         return new WebResourceResponse(
                 "text/plain",
@@ -586,18 +694,23 @@ private void sendMusicCommand(String action) {
 
         @Override
         public int read() throws IOException {
+
             if (remaining <= 0) return -1;
 
             int value = super.read();
 
-            if (value != -1) remaining--;
+            if (value != -1) {
+                remaining--;
+            }
 
             return value;
         }
 
         @Override
-        public int read(byte[] buffer, int offset, int count)
-                throws IOException {
+        public int read(
+                byte[] buffer,
+                int offset,
+                int count) throws IOException {
 
             if (remaining <= 0) return -1;
 
@@ -605,11 +718,17 @@ private void sendMusicCommand(String action) {
 
             int read = super.read(buffer, offset, allowed);
 
-            if (read > 0) remaining -= read;
+            if (read > 0) {
+                remaining -= read;
+            }
 
             return read;
         }
     }
+
+    // =====================================
+    // HASIL PERMINTAAN IZIN
+    // =====================================
 
     @Override
     public void onRequestPermissionsResult(
@@ -618,7 +737,10 @@ private void sendMusicCommand(String action) {
             int[] grantResults) {
 
         super.onRequestPermissionsResult(
-                requestCode, permissions, grantResults);
+                requestCode,
+                permissions,
+                grantResults
+        );
 
         if (requestCode == AUDIO_PERMISSION_REQUEST) {
 
@@ -638,13 +760,21 @@ private void sendMusicCommand(String action) {
         }
     }
 
+    // =====================================
+    // PEMILIHAN FILE AUDIO
+    // =====================================
+
     @Override
     protected void onActivityResult(
             int requestCode,
             int resultCode,
             Intent data) {
 
-        super.onActivityResult(requestCode, resultCode, data);
+        super.onActivityResult(
+                requestCode,
+                resultCode,
+                data
+        );
 
         if (requestCode == FILE_CHOOSER_REQUEST_CODE) {
 
@@ -664,15 +794,26 @@ private void sendMusicCommand(String action) {
         }
     }
 
+    // =====================================
+    // TOMBOL KEMBALI
+    // =====================================
+
     @Override
     public void onBackPressed() {
 
         if (webView != null && webView.canGoBack()) {
+
             webView.goBack();
+
         } else {
+
             super.onBackPressed();
         }
     }
+
+    // =====================================
+    // SIMPAN STATUS WEBVIEW
+    // =====================================
 
     @Override
     protected void onSaveInstanceState(Bundle outState) {
@@ -684,16 +825,23 @@ private void sendMusicCommand(String action) {
         super.onSaveInstanceState(outState);
     }
 
+    // =====================================
+    // TUTUP APLIKASI
+    // =====================================
+
     @Override
     protected void onDestroy() {
 
         if (filePathCallback != null) {
+
             filePathCallback.onReceiveValue(null);
             filePathCallback = null;
         }
 
         if (webView != null) {
+
             webView.destroy();
+            webView = null;
         }
 
         audioFiles.clear();
