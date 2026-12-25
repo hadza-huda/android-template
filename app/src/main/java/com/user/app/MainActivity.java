@@ -71,7 +71,6 @@ public class MainActivity extends AppCompatActivity {
         );
 
         webView.setWebChromeClient(new WebChromeClient() {
-
             @Override
             public boolean onShowFileChooser(
                     WebView view,
@@ -103,7 +102,6 @@ public class MainActivity extends AppCompatActivity {
         });
 
         webView.setWebViewClient(new WebViewClient() {
-
             @Override
             public WebResourceResponse shouldInterceptRequest(
                     WebView view,
@@ -166,9 +164,7 @@ public class MainActivity extends AppCompatActivity {
         return true;
     }
 
-    // =====================================
     // IZIN NOTIFIKASI
-    // =====================================
 
     private void requestNotificationPermission() {
 
@@ -190,9 +186,7 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    // =====================================
     // JAVASCRIPT BRIDGE
-    // =====================================
 
     private class AndroidAudioBridge {
 
@@ -219,14 +213,7 @@ public class MainActivity extends AppCompatActivity {
             intent.putExtra("title", title);
             intent.putExtra("artist", artist);
 
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                ContextCompat.startForegroundService(
-                        MainActivity.this,
-                        intent
-                );
-            } else {
-                startService(intent);
-            }
+            startMusicService(intent);
         }
 
         @JavascriptInterface
@@ -243,14 +230,7 @@ public class MainActivity extends AppCompatActivity {
             intent.putExtra("queue", queueJson);
             intent.putExtra("index", index);
 
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                ContextCompat.startForegroundService(
-                        MainActivity.this,
-                        intent
-                );
-            } else {
-                startService(intent);
-            }
+            startMusicService(intent);
         }
 
         @JavascriptInterface
@@ -277,37 +257,52 @@ public class MainActivity extends AppCompatActivity {
         public void previousAudio() {
             sendMusicCommand("PREVIOUS");
         }
+
+        @JavascriptInterface
+        public void setRepeatMode(int mode) {
+
+            if (mode == 1) {
+                sendMusicCommand("REPEAT_ONE");
+
+            } else if (mode == 2) {
+                sendMusicCommand("REPEAT_ALL");
+
+            } else {
+                sendMusicCommand("REPEAT_OFF");
+            }
+        }
+    }
+
+    private void startMusicService(Intent intent) {
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            ContextCompat.startForegroundService(this, intent);
+        } else {
+            startService(intent);
+        }
     }
 
     private void sendMusicCommand(String action) {
 
-        Intent intent = new Intent(
-                this,
-                MusicService.class
-        );
-
+        Intent intent = new Intent(this, MusicService.class);
         intent.setAction(action);
+
         startService(intent);
     }
 
-    // =====================================
     // IZIN AKSES AUDIO
-    // =====================================
 
     private void checkAudioPermission() {
 
         String permission;
 
         if (Build.VERSION.SDK_INT >= 33) {
-
             permission = Manifest.permission.READ_MEDIA_AUDIO;
 
         } else if (Build.VERSION.SDK_INT >= 23) {
-
             permission = Manifest.permission.READ_EXTERNAL_STORAGE;
 
         } else {
-
             scanAudioLibrary();
             return;
         }
@@ -329,9 +324,7 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    // =====================================
     // PEMINDAIAN MUSIK
-    // =====================================
 
     private void scanAudioLibrary() {
 
@@ -487,9 +480,7 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    // =====================================
     // STREAMING AUDIO UNTUK WEBVIEW
-    // =====================================
 
     private WebResourceResponse streamAudio(
             String token,
@@ -560,7 +551,6 @@ public class MainActivity extends AppCompatActivity {
                     if (start < 0 || start >= length || end < start) {
 
                         pfd.close();
-
                         return rangeError(length);
                     }
 
@@ -572,7 +562,6 @@ public class MainActivity extends AppCompatActivity {
                 } catch (Exception e) {
 
                     pfd.close();
-
                     return rangeError(length);
                 }
             }
@@ -726,9 +715,7 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    // =====================================
     // HASIL PERMINTAAN IZIN
-    // =====================================
 
     @Override
     public void onRequestPermissionsResult(
@@ -760,9 +747,7 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    // =====================================
     // PEMILIHAN FILE AUDIO
-    // =====================================
 
     @Override
     protected void onActivityResult(
@@ -794,26 +779,19 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    // =====================================
     // TOMBOL KEMBALI
-    // =====================================
 
     @Override
     public void onBackPressed() {
 
         if (webView != null && webView.canGoBack()) {
-
             webView.goBack();
-
         } else {
-
             super.onBackPressed();
         }
     }
 
-    // =====================================
     // SIMPAN STATUS WEBVIEW
-    // =====================================
 
     @Override
     protected void onSaveInstanceState(Bundle outState) {
@@ -825,21 +803,17 @@ public class MainActivity extends AppCompatActivity {
         super.onSaveInstanceState(outState);
     }
 
-    // =====================================
     // TUTUP APLIKASI
-    // =====================================
 
     @Override
     protected void onDestroy() {
 
         if (filePathCallback != null) {
-
             filePathCallback.onReceiveValue(null);
             filePathCallback = null;
         }
 
         if (webView != null) {
-
             webView.destroy();
             webView = null;
         }
