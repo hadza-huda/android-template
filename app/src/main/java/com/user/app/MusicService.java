@@ -2,15 +2,19 @@ package com.user.app;
 
 import android.content.Intent;
 import android.net.Uri;
-import android.os.Bundle;
 
 import androidx.annotation.Nullable;
 import androidx.media3.common.MediaItem;
 import androidx.media3.common.MediaMetadata;
-import androidx.media3.common.Player;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.session.MediaSession;
 import androidx.media3.session.MediaSessionService;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.List;
 
 public class MusicService extends MediaSessionService {
 
@@ -40,10 +44,12 @@ public class MusicService extends MediaSessionService {
             int flags,
             int startId) {
 
-        if (intent != null) {
+        if (intent != null && player != null) {
+
             String action = intent.getAction();
 
             if ("PLAY".equals(action)) {
+
                 String uri = intent.getStringExtra("uri");
                 String title = intent.getStringExtra("title");
                 String artist = intent.getStringExtra("artist");
@@ -53,30 +59,45 @@ public class MusicService extends MediaSessionService {
                 }
             }
 
-            if ("PAUSE".equals(action)) {
+            else if ("QUEUE".equals(action)) {
+
+                String queueJson =
+                        intent.getStringExtra("queue");
+
+                int startIndex =
+                        intent.getIntExtra("index", 0);
+
+                if (queueJson != null) {
+                    playQueue(queueJson, startIndex);
+                }
+            }
+
+            else if ("PAUSE".equals(action)) {
                 player.pause();
             }
 
-            if ("RESUME".equals(action)) {
+            else if ("RESUME".equals(action)) {
                 player.play();
             }
 
-            if ("STOP".equals(action)) {
+            else if ("STOP".equals(action)) {
                 player.stop();
                 player.clearMediaItems();
             }
 
-            if ("NEXT".equals(action)) {
+            else if ("NEXT".equals(action)) {
                 if (player.hasNextMediaItem()) {
                     player.seekToNextMediaItem();
                     player.play();
                 }
             }
 
-            if ("PREVIOUS".equals(action)) {
+            else if ("PREVIOUS".equals(action)) {
                 if (player.hasPreviousMediaItem()) {
                     player.seekToPreviousMediaItem();
                     player.play();
+                } else if (player.getCurrentPosition() > 3000) {
+                    player.seekTo(0);
                 }
             }
         }
@@ -89,19 +110,75 @@ public class MusicService extends MediaSessionService {
             String title,
             String artist) {
 
-        MediaMetadata metadata = new MediaMetadata.Builder()
-                .setTitle(title == null ? "AIRA MP3" : title)
-                .setArtist(artist == null ? "Unknown Artist" : artist)
-                .build();
+        MediaMetadata metadata =
+                new MediaMetadata.Builder()
+                        .setTitle(title == null ? "AIRA MP3" : title)
+                        .setArtist(artist == null ? "Unknown Artist" : artist)
+                        .build();
 
-        MediaItem item = new MediaItem.Builder()
-                .setUri(Uri.parse(uri))
-                .setMediaMetadata(metadata)
-                .build();
+        MediaItem item =
+                new MediaItem.Builder()
+                        .setUri(Uri.parse(uri))
+                        .setMediaMetadata(metadata)
+                        .build();
 
         player.setMediaItem(item);
         player.prepare();
         player.play();
+    }
+
+    private void playQueue(
+            String queueJson,
+            int startIndex) {
+
+        try {
+
+            JSONArray array = new JSONArray(queueJson);
+            List<MediaItem> items = new ArrayList<>();
+
+            for (int i = 0; i < array.length(); i++) {
+
+                JSONObject track = array.getJSONObject(i);
+
+                String uri = track.optString("uri", "");
+
+                if (uri.isEmpty()) continue;
+
+                String title =
+                        track.optString("title", "AIRA MP3");
+
+                String artist =
+                        track.optString("artist", "Unknown Artist");
+
+                MediaMetadata metadata =
+                        new MediaMetadata.Builder()
+                                .setTitle(title)
+                                .setArtist(artist)
+                                .build();
+
+                MediaItem item =
+                        new MediaItem.Builder()
+                                .setUri(Uri.parse(uri))
+                                .setMediaMetadata(metadata)
+                                .build();
+
+                items.add(item);
+            }
+
+            if (items.isEmpty()) return;
+
+            int index = Math.max(
+                    0,
+                    Math.min(startIndex, items.size() - 1)
+            );
+
+            player.setMediaItems(items, index, 0);
+            player.prepare();
+            player.play();
+
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
     }
 
     @Override
