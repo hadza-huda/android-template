@@ -44,7 +44,7 @@ public class MainActivity extends AppCompatActivity {
     private static final int AUDIO_PERMISSION_REQUEST = 2001;
 
     private static final String HOME_URL =
-            "https://hadza-huda.github.io/darussalam-music/";
+            "https://hadza-huda.github.io/HadzaHuda-Mp3/";
 
     private static final String STREAM_HOST =
             "appassets.androidplatform.net";
