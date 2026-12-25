@@ -16,6 +16,7 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 
+import androidx.activity.OnBackPressedCallback;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AppCompatActivity;
@@ -110,6 +111,18 @@ public class MainActivity extends AppCompatActivity {
             }
         });
 
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                if (webView != null && webView.canGoBack()) {
+                    webView.goBack();
+                } else {
+                    setEnabled(false);
+                    getOnBackPressedDispatcher().onBackPressed();
+                }
+            }
+        });
+
         requestRuntimePermissionsIfNeeded();
         webView.loadUrl(PWA_URL);
     }
@@ -166,10 +179,11 @@ public class MainActivity extends AppCompatActivity {
         runOnUiThread(() -> webView.evaluateJavascript("window.receiveNativeTracks(" + jsonArg + ");", null));
     }
 
-    private void sendServiceAction(String action, String title, String artist, String repeatMode) {
+    private void sendServiceAction(String action, String uri, String title, String artist, String repeatMode) {
         try {
             Intent intent = new Intent(this, MusicService.class);
             intent.setAction(action);
+            if (uri != null) intent.putExtra("EXTRA_URI", uri);
             if (title != null) intent.putExtra("EXTRA_TITLE", title);
             if (artist != null) intent.putExtra("EXTRA_ARTIST", artist);
             if (repeatMode != null) intent.putExtra("EXTRA_REPEAT", repeatMode);
@@ -196,22 +210,18 @@ public class MainActivity extends AppCompatActivity {
         }
 
         @JavascriptInterface
+        public void playUri(String uri, String title, String artist) {
+            runOnUiThread(() -> sendServiceAction("PLAY_URI", uri, title, artist, null));
+        }
+
+        @JavascriptInterface
         public void syncTrack(String title, String artist) {
-            runOnUiThread(() -> sendServiceAction("SYNC_TRACK", title, artist, null));
+            runOnUiThread(() -> sendServiceAction("SYNC_TRACK", null, title, artist, null));
         }
 
         @JavascriptInterface
         public void setRepeatMode(String mode) {
-            runOnUiThread(() -> sendServiceAction("SET_REPEAT", null, null, mode));
-        }
-    }
-
-    @Override
-    public void onBackPressed() {
-        if (webView != null && webView.canGoBack()) {
-            webView.goBack();
-        } else {
-            super.onBackPressed();
+            runOnUiThread(() -> sendServiceAction("SET_REPEAT", null, null, null, mode));
         }
     }
 }
