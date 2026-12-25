@@ -19,12 +19,14 @@ android {
 }
 
 dependencies {
+    // Tampilan aplikasi
     implementation 'androidx.appcompat:appcompat:1.6.1'
     implementation 'androidx.webkit:webkit:1.8.0'
 
-    // Media Session untuk kontrol musik Android
-    implementation 'androidx.media:media:1.7.0'
-
     // Dukungan notifikasi Android
     implementation 'androidx.core:core:1.13.1'
+
+    // Media3 ExoPlayer dan MediaSession
+    implementation 'androidx.media3:media3-exoplayer:1.5.1'
+    implementation 'androidx.media3:media3-session:1.5.1'
 }
