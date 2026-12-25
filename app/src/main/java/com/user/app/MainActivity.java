@@ -29,7 +29,7 @@ import java.util.List;
 
 public class MainActivity extends AppCompatActivity {
 
-    private static final String PWA_URL = "ISI_URL_GITHUB_PAGES_AIRA_MP3_GEMINI_DI_SINI";
+    private static final String PWA_URL = "https://URL_GITHUB_PAGES_ANDA/";
 
     private WebView webView;
     private ValueCallback<Uri[]> filePathCallback;
